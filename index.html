@@ -309,7 +309,7 @@ td.gm i{font-style:normal;color:var(--acc2);font-weight:800;margin:0 4px}
 .amfmts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.amfmt{border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:12px;padding:9px 10px;text-align:left;font:inherit;cursor:pointer}.amfmt b{display:block;font-size:13.5px}.amfmt small{display:block;font-size:11px;font-weight:500;opacity:.75}.amfmt.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .amrow{display:flex;align-items:center;gap:10px;margin-top:10px}.amrow>span{width:54px;font-size:12px;font-weight:700;flex:none}
 .amdate{display:flex;gap:8px;align-items:center}.amdate input{flex:1;min-width:0;font:inherit;font-size:15px;font-weight:700;padding:8px 10px;border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);text-align:center}
-.amph{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}.amph b{margin-right:auto}.amph .amb{padding:5px 10px;font-size:12px}.amsrch{display:flex;gap:8px;align-items:center;margin-top:12px}.amsrch .sq{margin:0;flex:1;min-width:0}.amsrch .amb{white-space:nowrap}.amnpf{background:rgba(0,0,0,.06);border-radius:12px;padding:10px;margin-top:8px}
+.amph{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}.amph b{margin-right:auto}.amph .amb{padding:5px 10px;font-size:12px}.amsrch{display:flex;gap:8px;align-items:center;margin-top:12px}.amsrch .sq{margin:0;flex:1;min-width:0}.amsrch .amb{white-space:nowrap}.amp.on{background:var(--head);border-color:var(--head);color:#fff}.amnpf{background:rgba(0,0,0,.06);border-radius:12px;padding:10px;margin-top:8px}
 .amnum{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.amnum .amchip{padding:4px 4px 4px 6px;min-width:0}.amnum .nm{flex:1;min-width:0;font-size:12px;line-height:1.15;overflow-wrap:anywhere}.amn{display:inline-block;width:20px;text-align:center;font-size:11px;font-weight:800;color:var(--head)}
 .amcols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.amcol h4{margin:0 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}.amcol h4 span{opacity:.6}
 .amp{display:block;width:100%;text-align:left;border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:10px;padding:6px 8px;margin-bottom:5px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.amp.off{opacity:.38;border-style:dashed;cursor:default}
@@ -3264,16 +3264,16 @@ function amStandings(se) {
   return Object.values(E).sort((a, b) => b.pts - a.pts || (b.pts - b.pa) - (a.pts - a.pa) || b.w - a.w || a.name.localeCompare(b.name));
 }
 function amCounts(se) {
-  const partner = {}, opp = {}, bye = {}, inc = (o, a, b) => { o[a + '|' + b] = (o[a + '|' + b] || 0) + 1; o[b + '|' + a] = (o[b + '|' + a] || 0) + 1; };
+  const partner = {}, opp = {}, bye = {}, sg = {}, inc = (o, a, b) => { o[a + '|' + b] = (o[a + '|' + b] || 0) + 1; o[b + '|' + a] = (o[b + '|' + a] || 0) + 1; };
   se.rounds.forEach(r => {
     r.bye.forEach(x => { bye[x] = (bye[x] || 0) + 1; });
-    r.m.forEach(m => { if (amPair(se.format)) inc(opp, m.a.join(' / '), m.b.join(' / ')); else { inc(partner, m.a[0], m.a[1]); inc(partner, m.b[0], m.b[1]); m.a.forEach(x => m.b.forEach(y => inc(opp, x, y))); } });
+    r.m.forEach(m => { if (amPair(se.format)) inc(opp, m.a.join(' / '), m.b.join(' / ')); else { inc(partner, m.a[0], m.a[1]); inc(partner, m.b[0], m.b[1]); [m.a, m.b].forEach(t => { if (amG(t[0]) === amG(t[1])) { sg[t[0]] = (sg[t[0]] || 0) + 1; sg[t[1]] = (sg[t[1]] || 0) + 1; } }); m.a.forEach(x => m.b.forEach(y => inc(opp, x, y))); } });
   });
-  return { partner, opp, bye };
+  return { partner, opp, bye, sg };
 }
-function amBest(units, pf, partner, opp) {                 // random search: fewest repeated partners and opponents
+function amBest(units, pf, partner, opp, pen) {                 // random search: fewest repeated partners and opponents
   const step = pf ? 2 : 4, g = (m, a, b) => m[a + '|' + b] || 0;
-  const cost = o => { let c = 0; for (let i = 0; i < o.length; i += step) { if (pf) c += Math.pow(g(opp, o[i], o[i + 1]), 2) * 6; else { c += (g(partner, o[i], o[i + 1]) + g(partner, o[i + 2], o[i + 3])) * 8; [[0, 2], [0, 3], [1, 2], [1, 3]].forEach(([x, y]) => { c += g(opp, o[i + x], o[i + y]); }); } } return c; };
+  const cost = o => { let c = 0; for (let i = 0; i < o.length; i += step) { if (pf) c += Math.pow(g(opp, o[i], o[i + 1]), 2) * 6; else { c += (g(partner, o[i], o[i + 1]) + g(partner, o[i + 2], o[i + 3])) * 8 + (pen ? pen(o[i], o[i + 1]) + pen(o[i + 2], o[i + 3]) : 0); [[0, 2], [0, 3], [1, 2], [1, 3]].forEach(([x, y]) => { c += g(opp, o[i + x], o[i + y]); }); } } return c; };
   let best = null, bc = Infinity;
   for (let s = 0; s < 30; s++) {
     let o = shuf(units), c = cost(o);
@@ -3285,17 +3285,30 @@ function amBest(units, pf, partner, opp) {                 // random search: few
 function amNextRound(se) {                                 // one new round: Americano = least repeats, Mexicano = by current standings
   const pf = amPair(se.format), units = pf ? se.pairs.map(p => p.join(' / ')) : se.players, per = pf ? 2 : 4;
   const M = Math.min(se.courts, Math.floor(units.length / per)); if (M < 1) return null;
-  const { partner, opp, bye } = amCounts(se), A = M * per;
+  const { partner, opp, bye, sg } = amCounts(se), A = M * per, mixed = !pf && amMixed(se);
+  const pen = mixed ? (a, b) => { const ga = amG(a), gb = amG(b); return ga !== gb ? 0 : ga === 'f' ? 1000 : 4 + 3 * ((sg[a] || 0) + (sg[b] || 0)); } : null;
   const sit = shuf(units).sort((x, y) => (bye[x] || 0) - (bye[y] || 0)).slice(0, units.length - A);   // whoever rested least rests now
   const active = units.filter(u => sit.indexOf(u) < 0), rank = {};
   amStandings(se).forEach((e, i) => { rank[e.id] = i; });
   const played = se.rounds.some((r, ri) => r.m.some(m => amScore(se, ri, m.c)));
   const byRank = amMex(se.format) && played;
-  const order = byRank ? active.slice().sort((x, y) => rank[x] - rank[y]) : amBest(active, pf, partner, opp), m = [];
+  const order = byRank ? active.slice().sort((x, y) => rank[x] - rank[y]) : amBest(active, pf, partner, opp, pen), m = [];
+  if (byRank && mixed) for (let it = 0; it < 12; it++) {          // a group of four with 3+ women can't avoid two women together: swap one with the nearest man
+    let moved = false;
+    for (let gi = 0; gi < M && !moved; gi++) {
+      const idx = [0, 1, 2, 3].map(x => gi * 4 + x), w = idx.filter(x => amG(order[x]) === 'f'); if (w.length < 3) continue;
+      for (const nb of [gi + 1, gi - 1]) { if (nb < 0 || nb >= M) continue; const ni = [0, 1, 2, 3].map(x => nb * 4 + x).filter(x => amG(order[x]) !== 'f'); if (!ni.length) continue;
+        const a2 = nb > gi ? w[w.length - 1] : w[0], b2 = nb > gi ? ni[0] : ni[ni.length - 1]; [order[a2], order[b2]] = [order[b2], order[a2]]; moved = true; break; }
+    }
+    if (!moved) break;
+  }
   for (let i = 0; i < M; i++) {
     const g = order.slice(i * per, i * per + per);
     if (pf) m.push({ c: i + 1, a: se.pairs.find(p => p.join(' / ') === g[0]), b: se.pairs.find(p => p.join(' / ') === g[1]) });
-    else m.push(byRank ? { c: i + 1, a: [g[0], g[3]], b: [g[1], g[2]] } : { c: i + 1, a: [g[0], g[1]], b: [g[2], g[3]] });
+    else if (byRank) {                                   // Mexicano: 1&4 v 2&3, unless that puts two women together
+      const sp = [[0, 3, 1, 2], [0, 2, 1, 3], [0, 1, 2, 3]], ok = q => !mixed || (!(amG(g[q[0]]) === 'f' && amG(g[q[1]]) === 'f') && !(amG(g[q[2]]) === 'f' && amG(g[q[3]]) === 'f')), q = sp.find(ok) || sp[0];
+      m.push({ c: i + 1, a: [g[q[0]], g[q[1]]], b: [g[q[2]], g[q[3]]] });
+    } else m.push({ c: i + 1, a: [g[0], g[1]], b: [g[2], g[3]] });
   }
   return { m, bye: sit };
 }
@@ -3314,6 +3327,8 @@ async function amPoll() {
   const before = vis(), ch = await amLoad();
   const ae = document.activeElement; if (ch && !S.modal && !S.amPend && !(ae && ae.classList && ae.classList.contains('amsi')) && (S.tab === 'am' || before !== vis())) render();
 }
+const amMixed = se => se.mixed !== false && se.players.some(n => amG(n) === 'f') && se.players.some(n => amG(n) !== 'f');   // women never partner each other
+const amRegulars = () => { const c = {}; Object.keys(AM_SERIES).forEach(k => amSessions(k).forEach(se => se.players.forEach(n => { c[n] = (c[n] || 0) + 1; }))); return Object.keys(c).filter(n => c[n] >= 2).sort((a, b) => c[b] - c[a] || a.localeCompare(b)); };
 const amCoach = () => Object.values(PLAYERS).concat(Object.keys(AM_SERIES).flatMap(k => amSessions(k).flatMap(se => se.players))).find(n => /^ferran\b/i.test(n)) || 'Ferran Diaz';
 
 /* --- screens --- */
@@ -3333,7 +3348,7 @@ async function amCreate() {
   if (n < 4) { md.error = 'Add at least 4 players.'; renderModal(); return; }
   if (pf && n % 2) { md.error = 'Pairs need an even number of players.'; renderModal(); return; }
   const k = md.series; let id = md.date, i = 2; while (S.am && S.am[k] && S.am[k][id]) id = md.date + '-' + i++;
-  const se = { date: md.date, format: md.format, mode: md.mode, courts: md.courts, pts: md.pts, status: 'live', created: Date.now(), players: md.players.slice(), rounds: [], scores: {} };
+  const se = { mixed: md.mixed !== false, date: md.date, format: md.format, mode: md.mode, courts: md.courts, pts: md.pts, status: 'live', created: Date.now(), players: md.players.slice(), rounds: [], scores: {} };
   if (pf) { se.pairs = []; for (let j = 0; j < n; j += 2) se.pairs.push([md.players[j], md.players[j + 1]]); }
   const cnt = amMex(md.format) ? 1 : md.rounds;
   for (let r = 0; r < cnt; r++) { const nr = amNextRound(se); if (!nr) { md.error = 'Could not build the rounds.'; renderModal(); return; } se.rounds.push(nr); }
@@ -3383,6 +3398,14 @@ async function amAct(kind) {
       const open = se.rounds.reduce((n, r, i) => n + r.m.filter(m => !amScore(se, i, m.c)).length, 0);
       if (!confirm(open ? open + ' match' + (open > 1 ? 'es have' : ' has') + ' no score yet. Finish anyway?' : 'Finish this Americano and show the final classification?')) return;
       await amWrite(k + '/' + se.id + '/status', 'finished'); S.amTab = 'standings'; toast('Finished — final classification');
+    } else if (kind === 'mixed') { await amWrite(k + '/' + se.id + '/mixed', !amMixed(se)); toast(!amMixed(se) ? 'Women never partner each other: on' : 'Mixed rule off'); }
+    else if (kind === 'rebuild') {
+      let keep = -1; se.rounds.forEach((r, i) => { if (r.m.some(m => amScore(se, i, m.c))) keep = i; });
+      const n = se.rounds.length - (keep + 1); if (n < 1) { toast('Every round already has scores'); return; }
+      if (!confirm('Rebuild the ' + n + ' round' + (n > 1 ? 's' : '') + ' without scores using the current rules? Rounds with scores stay.')) return;
+      const se2 = Object.assign({}, se, { rounds: se.rounds.slice(0, keep + 1) });
+      for (let i = 0; i < n; i++) { const nr = amNextRound(se2); if (!nr) { toast('Could not rebuild'); return; } se2.rounds.push(nr); }
+      await amWrite(k + '/' + se.id + '/rounds', se2.rounds); toast('Rounds rebuilt');
     } else if (kind === 'reopen') { await amWrite(k + '/' + se.id + '/status', 'live'); S.amTab = 'matches'; }
     else if (kind === 'mode') await amWrite(k + '/' + se.id + '/mode', se.mode === 'friendly' ? 'competitive' : 'friendly');
     else if (kind === 'delround') {
@@ -3443,15 +3466,20 @@ function amRankBody(md) {
 /* new session */
 function amNewOpen(k) {
   const last = amSessions(k)[0], coach = amCoach();
-  S.modal = { type: 'amnew', series: k, date: amNextDate(k), format: 'americano', mode: 'competitive', courts: 3, pts: 24, rounds: 6, players: [coach], q: '', sel: null, error: '', last: last ? last.players.slice() : null };
+  S.modal = { type: 'amnew', series: k, mixed: true, date: amNextDate(k), format: 'americano', mode: 'competitive', courts: 3, pts: 24, rounds: 6, players: [coach], q: '', sel: null, error: '', last: last ? last.players.slice() : null };
   renderModal();
 }
 function amSuggest(md) {
   const have = new Set(md.players.map(normName)), toks = normName(md.q || '').split(' ').filter(Boolean);
   const all = amPool().filter(n => toks.every(t => normName(n).includes(t)));
-  const btn = n => have.has(normName(n)) ? `<span class="amp off">${esc(n)}</span>` : `<button class="amp" data-act="amadd1" data-name="${esc(n)}">${esc(n)}</button>`;
+  const btn = n => `<button class="amp ${have.has(normName(n)) ? 'on' : ''}" data-act="amadd1" data-name="${esc(n)}">${have.has(normName(n)) ? '\u2713 ' : ''}${esc(n)}</button>`;
   const col = (g, t) => { const l = all.filter(n => amG(n) === g); return `<div class="amcol"><h4>${t} <span>${l.length}</span></h4>${l.map(btn).join('') || '<p class="hint">\u2013</p>'}</div>`; };
   return `<div class="amcols">${col('m', 'Men')}${col('f', 'Women')}</div>`;
+}
+function amMixLine(md) {
+  const n = md.players.length, nf = md.players.filter(x => amG(x) === 'f').length, nm = n - nf; if (!nf || !nm) return '';
+  const teams = Math.floor(Math.min(n, md.courts * 4) / 2);
+  return `<div class="amrow" style="margin-top:6px"><button class="amb ${md.mixed ? 'pri' : ''}" data-act="ammixed">${md.mixed ? '\u2713 ' : ''}Never 2 women together</button><span style="width:auto;font-weight:500;font-size:12px">${nm} men \u00b7 ${nf} women</span></div>${md.mixed && !amPair(md.format) && nf > teams ? '<p class="hint">With ' + nf + ' women and ' + teams + ' teams per round, two women will sometimes be together.</p>' : ''}`;
 }
 function amNewBody(md) {
   const pf = amPair(md.format), n = md.players.length, coach = amCoach(), coachOn = md.players.some(x => normName(x) === normName(coach));
@@ -3469,8 +3497,8 @@ function amNewBody(md) {
   ${row('Courts', seg('amcourts', md.courts, [[2, '2'], [3, '3'], [4, '4']]))}
   ${row('Points', seg('ampts', md.pts, [[16, '16'], [20, '20'], [24, '24'], [32, '32']]))}
   ${amMex(md.format) ? '<p class="hint">Mexicano: round 1 is random, then every round follows the standings (use “+ Add round”).</p>' : row('Rounds', seg('amrounds', md.rounds, [[4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [10, '10']]))}
-  <div class="amph"><b>Players <span class="cnt">${n}</span></b><button class="amb ${coachOn ? 'pri' : ''}" data-act="amcoach">${coachOn ? '✓ ' : ''}${esc(coach.split(' ')[0])} plays (coach)</button>${md.last && n <= 1 ? '<button class="amb" data-act="amlast">Last session’s players</button>' : ''}${pf && n > 1 ? '<button class="amb" data-act="amshuffle">Shuffle pairs</button>' : ''}</div>
-  ${list}<p class="hint">${note}</p>
+  <div class="amph"><b>Players <span class="cnt">${n}</span></b><button class="amb ${coachOn ? 'pri' : ''}" data-act="amcoach">${coachOn ? '✓ ' : ''}${esc(coach.split(' ')[0])} plays (coach)</button>${md.last ? '<button class="amb" data-act="amlast">Last session</button>' : ''}${amRegulars().length ? '<button class="amb" data-act="amreg">+ Regulars</button>' : ''}${n ? '<button class="amb" data-act="amclear">Clear</button>' : ''}${pf && n > 1 ? '<button class="amb" data-act="amshuffle">Shuffle pairs</button>' : ''}</div>
+  ${list}<p class="hint">${note}</p>${amMixLine(md)}
   <div class="amsrch"><input id="amq" class="sq" type="search" placeholder="Search a player…" autocomplete="off" value="${esc(md.q)}"><button class="amb ${md.np ? 'pri' : ''}" data-act="amnp">+ New player</button></div>
   ${md.np ? `<div class="amnpf"><p class="hint" style="margin:0 0 6px">Not in the list? Add a new player (full name):</p><input class="sq" data-amf="nn" type="text" placeholder="e.g. Martin Kornmayer" autocomplete="off" value="${esc(md.nn || '')}" style="margin:0 0 8px"><div class="amrow" style="margin-top:0"><span style="width:auto">Gender</span><div class="seg amseg" role="group">${[['m', 'Man'], ['f', 'Woman']].map(([v, t]) => `<button data-act="amrg" data-v="${v}" aria-pressed="${md.ng === v}">${t}</button>`).join('')}</div><button class="amb pri" data-act="amnpadd">Add</button></div></div>` : ''}
   <div id="amlist" style="margin-top:8px">${amSuggest(md)}</div>
@@ -3523,28 +3551,42 @@ function amEditOpen(mid) {
     v: pf ? [String(se.pairs.findIndex(p => key(p) === key(m.a))), String(se.pairs.findIndex(p => key(p) === key(m.b)))] : [m.a[0], m.a[1], m.b[0], m.b[1]] };
   renderModal();
 }
+function amWhere(se, ri, name) {                            // where a player (or pair) plays in this round
+  const pf = amPair(se.format), r = se.rounds[ri], k = x => pf ? x.join(' / ') : x;
+  for (const m of r.m) { if (pf ? (k(m.a) === name || k(m.b) === name) : (m.a.concat(m.b).some(x => normName(x) === normName(name)))) return { c: m.c }; }
+  return r.bye.some(b => normName(b) === normName(name)) ? { bye: true } : null;
+}
 function amEditBody(md) {
   const se = amGet(md.series, md.sid); if (!se) return '<p class="hint">Session not found.</p>';
-  const pf = amPair(se.format), names = se.players.slice().sort((a, b) => a.localeCompare(b)), meta = `Round ${md.ri + 1} \u00b7 Court ${md.c}`, sc = amScore(se, md.ri, md.c);
-  const team = (l, idx) => `<div class="amtm"><span class="ct">${l}</span>${pf ? amSel('v' + idx[0], md.v[idx[0]], se.pairs.map((p, j) => [String(j), p.join(' & ')])) : idx.map(i => amSel('v' + i, md.v[i], names.map(n => [n, n]))).join('')}</div>`;
+  const pf = amPair(se.format), meta = `Round ${md.ri + 1} \u00b7 Court ${md.c}`, sc = amScore(se, md.ri, md.c);
+  const lab = n => { const w = amWhere(se, md.ri, n); return w && w.bye ? ' \u00b7 resting' : w && w.c !== md.c ? ' \u00b7 Court ' + w.c : ''; };
+  const names = se.players.slice().sort((a, b) => a.localeCompare(b));
+  const opts = pf ? se.pairs.map((q, j) => [String(j), q.join(' & ') + lab(q.join(' / '))]) : names.map(n => [n, n + lab(n)]);
+  const team = (l, idx) => `<div class="amtm"><span class="ct">${l}</span>${idx.map(i => amSel('v' + i, md.v[i], opts)).join('')}</div>`;
   const body = pf ? team('Pair A', [0]) + '<span class="vs">vs</span>' + team('Pair B', [1]) : team('Team A', [0, 1]) + '<span class="vs">vs</span>' + team('Team B', [2, 3]);
-  return `<p class="dmeta">${meta}</p><h3 id="dt">Change the players</h3><div class="amc amcedit">${body}</div>${sc ? '<p class="hint">This match already has a score; it stays with the new players.</p>' : ''}<p class="err" role="alert">${esc(md.error)}</p><div class="acts"><button class="amb pri" data-act="ameditgo" ${S.busy ? 'disabled' : ''}>Save</button><button class="amb" data-act="close">Cancel</button></div>`;
+  return `<p class="dmeta">${meta}</p><h3 id="dt">Change the players</h3><div class="amc amcedit">${body}</div><p class="hint">Pick anyone, even a player on another court: the two players simply swap places. Scores stay with the court.</p>${sc ? '<p class="hint">This match already has a score; it stays with the court.</p>' : ''}<p class="err" role="alert">${esc(md.error)}</p><div class="acts"><button class="amb pri" data-act="ameditgo" ${S.busy ? 'disabled' : ''}>Save</button><button class="amb" data-act="close">Cancel</button></div>`;
 }
 async function amEditApply() {
   const md = S.modal, se = amGet(md.series, md.sid); if (!se) return;
-  const pf = amPair(se.format), r = se.rounds[md.ri], v = md.v;
-  const a = pf ? se.pairs[+v[0]] : [v[0], v[1]], b = pf ? se.pairs[+v[1]] : [v[2], v[3]];
-  const all = a.concat(b), others = r.m.filter(x => x.c !== md.c).flatMap(x => x.a.concat(x.b));
-  if (new Set(all.map(normName)).size !== all.length) { md.error = 'A player can only appear once in a match.'; renderModal(); return; }
-  const clash = all.find(x => others.some(o => normName(o) === normName(x)));
-  if (clash) { md.error = clash + ' already plays on another court in this round.'; renderModal(); return; }
-  const m = r.m.map(x => x.c === md.c ? { c: x.c, a, b } : x), playing = new Set(m.flatMap(x => x.a.concat(x.b)).map(normName));
-  const units = pf ? se.pairs.flatMap(p => p) : se.players, bye = units.filter(u => !playing.has(normName(u)));
+  const pf = amPair(se.format), key = a => a.join(' / '), r = se.rounds[md.ri], v = md.v;
+  const W = { m: r.m.map(x => ({ c: x.c, s: pf ? [key(x.a), key(x.b)] : x.a.concat(x.b) })), bye: r.bye.slice() };
+  const mi0 = W.m.findIndex(x => x.c === md.c), want = pf ? v.map(i => key(se.pairs[+i])) : v.slice();
+  if (new Set(want.map(normName)).size !== want.length) { md.error = 'A player can only appear once in a match.'; renderModal(); return; }
+  const same = (a, b) => normName(a) === normName(b), swapped = new Set();
+  want.forEach((w, k) => {                                  // put w in slot k; whoever was there moves to where w was
+    const cur = W.m[mi0].s[k]; if (same(cur, w)) return;
+    for (let mi = 0; mi < W.m.length; mi++) { const j = W.m[mi].s.findIndex(x => same(x, w)); if (j >= 0) { W.m[mi].s[j] = cur; if (mi !== mi0) swapped.add(W.m[mi].c); W.m[mi0].s[k] = w; return; } }
+    const bi = W.bye.findIndex(x => same(x, w)); if (bi >= 0) { W.bye[bi] = cur; W.m[mi0].s[k] = w; swapped.add('rest'); return; }
+    W.m[mi0].s[k] = w;
+  });
+  const arr = k => pf ? se.pairs.find(q => key(q) === k) : k;
+  const m = W.m.map(x => pf ? { c: x.c, a: arr(x.s[0]), b: arr(x.s[1]) } : { c: x.c, a: [x.s[0], x.s[1]], b: [x.s[2], x.s[3]] });
+  const all = m.flatMap(x => pf ? [key(x.a), key(x.b)] : x.a.concat(x.b)).concat(W.bye);
+  if (new Set(all.map(normName)).size !== all.length) { md.error = 'Something went wrong: a player would play twice. Nothing was changed.'; renderModal(); return; }
   S.busy = true; renderModal();
-  try { await amWrite(se.series + '/' + se.id + '/rounds/' + md.ri, { m, bye }); await amLoad(); S.busy = false; S.modal = null; renderModal(); render(); toast('Match updated'); }
+  try { await amWrite(se.series + '/' + se.id + '/rounds/' + md.ri, { m, bye: W.bye }); await amLoad(); S.busy = false; S.modal = null; renderModal(); render(); const sw = [...swapped].filter(x => x !== 'rest'); toast(sw.length ? 'Swapped with Court ' + sw.join(', ') : 'Match updated'); }
   catch (e) { S.busy = false; md.error = 'Could not save. Check your connection.'; renderModal(); }
 }
-
 function amSessionView(se) {
   const fin = se.status === 'finished', pf = amPair(se.format), st = amStandings(se);
   const org = S.canEdit ? `<div class="amtop">${fin ? '<button class="amb pri" data-act="amreopen">Reopen</button>' : '<button class="amb pri" data-act="amadd">+ Add round</button><button class="amb" data-act="amfinish">Finish Americano</button>'}<button class="amb" data-act="amopts">Edit</button></div>` : '';
@@ -3568,7 +3610,7 @@ function amOptsBody() {
   const se = amGet(S.amSeries, S.amSession); if (!se) return '';
   return `<p class="dmeta">${esc(AM_SERIES[se.series].name)} · ${esc(dateLong(se.date))}</p><h3 id="dt">Edit Americano</h3>
   <p class="hint" style="margin:0 0 8px">${AM_FORMATS[se.format][0]} · ${se.courts} courts · ${se.pts} points · ${se.mode === 'friendly' ? 'Friendly (not ranked)' : 'Competitive (ranked)'}</p>
-  <div class="amlist2"><button class="amb" data-act="amrepl">Replace a player</button><button class="amb" data-act="ammode2">${se.mode === 'friendly' ? 'Make it competitive (ranked)' : 'Make it friendly (not ranked)'}</button>${se.rounds.length && se.status !== 'finished' ? '<button class="amb" data-act="amdelround2">Remove last round</button>' : ''}<button class="amb dng" data-act="amdelete2">Delete this Americano</button></div>
+  <div class="amlist2"><button class="amb" data-act="amrepl">Replace a player</button>${amG && se.players.some(n => amG(n) === 'f') && se.players.some(n => amG(n) !== 'f') && !amPair(se.format) ? '<button class="amb" data-act="ammixed2">' + (amMixed(se) ? '\u2713 Women never partner each other (on)' : 'Women never partner each other (off)') + '</button>' : ''}${se.status !== 'finished' && se.rounds.length ? '<button class="amb" data-act="amrebuild">Rebuild rounds without scores</button>' : ''}<button class="amb" data-act="ammode2">${se.mode === 'friendly' ? 'Make it competitive (ranked)' : 'Make it friendly (not ranked)'}</button>${se.rounds.length && se.status !== 'finished' ? '<button class="amb" data-act="amdelround2">Remove last round</button>' : ''}<button class="amb dng" data-act="amdelete2">Delete this Americano</button></div>
   <div class="acts"><button class="amb" data-act="close">Close</button></div>`;
 }
 async function amInlineSave(card) {
@@ -4836,10 +4878,15 @@ document.addEventListener('click', ev => {
   else if (act === 'amrounds') { S.modal.rounds = +el.dataset.v; renderModal(); }
   else if (act === 'amdate') { S.modal.date = amShift(S.modal.date, +el.dataset.v); renderModal(); }
   else if (act === 'amcoach') { const md = S.modal, c = amCoach(), i = md.players.findIndex(x => normName(x) === normName(c)); if (i >= 0) md.players.splice(i, 1); else md.players.unshift(c); md.sel = null; renderModal(); }
-  else if (act === 'amadd1') { const md = S.modal; md.players.push(el.dataset.name); md.q = ''; md.error = ''; renderModal(); const q = $modal.querySelector('#amq'); if (q) q.focus(); }
+  else if (act === 'amadd1') { const md = S.modal, nm = el.dataset.name, i = md.players.findIndex(x => normName(x) === normName(nm)); if (i >= 0) md.players.splice(i, 1); else md.players.push(nm); md.error = ''; md.sel = null; const sc = $modal.querySelector('.dlg, .dbody'); const top = sc ? sc.scrollTop : 0; renderModal(); const sc2 = $modal.querySelector('.dlg, .dbody'); if (sc2) sc2.scrollTop = top; }
+  else if (act === 'amreg') { const md = S.modal, have = new Set(md.players.map(normName)); amRegulars().forEach(n => { if (!have.has(normName(n))) md.players.push(n); }); renderModal(); }
+  else if (act === 'amclear') { S.modal.players = []; S.modal.sel = null; renderModal(); }
+  else if (act === 'ammixed') { S.modal.mixed = !S.modal.mixed; renderModal(); }
+  else if (act === 'ammixed2') amAct('mixed');
+  else if (act === 'amrebuild') { closeModal(); amAct('rebuild'); }
   else if (act === 'amrm') { const md = S.modal; md.players.splice(+el.dataset.i, 1); md.sel = null; renderModal(); }
   else if (act === 'amsel') { const md = S.modal, i = +el.dataset.i; if (md.sel == null) md.sel = i; else { const t = md.players[md.sel]; md.players[md.sel] = md.players[i]; md.players[i] = t; md.sel = null; } renderModal(); }
-  else if (act === 'amshuffle') { S.modal.players = shuf(S.modal.players); S.modal.sel = null; renderModal(); }
+  else if (act === 'amshuffle') { const md = S.modal; if (md.mixed && md.players.some(x => amG(x) === 'f') && md.players.some(x => amG(x) !== 'f')) { const M = shuf(md.players.filter(x => amG(x) !== 'f')), W = shuf(md.players.filter(x => amG(x) === 'f')), out = []; while (W.length && M.length) out.push(W.pop(), M.pop()); md.players = out.concat(shuf(M.concat(W))); } else md.players = shuf(md.players); md.sel = null; renderModal(); }
   else if (act === 'amlast') { S.modal.players = S.modal.last.slice(); renderModal(); }
   else if (act === 'amcreate') amCreate();
   else if (act === 'amrepl') amReplOpen();
