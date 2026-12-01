@@ -3589,7 +3589,7 @@ async function amEditApply() {
 }
 function amSessionView(se) {
   const fin = se.status === 'finished', pf = amPair(se.format), st = amStandings(se);
-  const org = S.canEdit ? `<div class="amtop">${fin ? '<button class="amb pri" data-act="amreopen">Reopen</button>' : '<button class="amb pri" data-act="amadd">+ Add round</button><button class="amb" data-act="amfinish">Finish Americano</button>'}<button class="amb" data-act="amopts">Edit</button></div>` : '';
+  const org = S.canEdit ? `<div class="amtop">${fin ? '<button class="amb pri" data-act="amreopen">Reopen</button>' : '<button class="amb pri" data-act="amadd">+ Add round</button><button class="amb" data-act="amman">+ Manual round</button><button class="amb" data-act="amfinish">Finish Americano</button>'}<button class="amb" data-act="amopts">Edit</button></div>` : '';
   const tabs = `<div class="tools"><div class="seg amseg" role="tablist">${[['matches', 'Matches'], ['standings', fin ? 'Final classification' : 'Standings']].map(([v, t]) => `<button data-act="amtab" data-v="${v}" aria-pressed="${(S.amTab || 'matches') === v}">${t}</button>`).join('')}</div></div>`;
   return org + tabs + ((S.amTab || 'matches') === 'matches' ? amMatches(se) : amStandingsView(se, st, fin, pf));
 }
@@ -3646,6 +3646,34 @@ async function amDelRoundAt(ri) {
   const b = se.series + '/' + se.id + '/';
   try { await amWrite(b + 'rounds', rounds.length ? rounds : null); await amWrite(b + 'scores', Object.keys(scores).length ? scores : null); S.amOpen = null; await amLoad(); render(); toast('Round deleted'); }
   catch (e) { toast('Could not save. Check your connection.'); }
+}
+/* --- manual round: choose who plays on every court (starts from a random suggestion) --- */
+function amManOpen() {
+  const se = amGet(S.amSeries, S.amSession); if (!se) return;
+  const r = amNextRound(se); if (!r) { toast('Not enough players for a round'); return; }
+  const pf = amPair(se.format), key = a => a.join(' / ');
+  S.modal = { type: 'amman', series: se.series, sid: se.id, error: '', W: { m: r.m.map(x => ({ c: x.c, s: pf ? [key(x.a), key(x.b)] : x.a.concat(x.b) })), bye: r.bye.slice() } }; renderModal();
+}
+function amManBody(md) {
+  const se = amGet(md.series, md.sid); if (!se) return '<p class="hint">Session not found.</p>';
+  const pf = amPair(se.format), units = pf ? se.pairs.map(q => q.join(' / ')) : se.players.slice().sort((a, b) => a.localeCompare(b));
+  const opts = units.map(u => [u, pf ? u.replace(' / ', ' & ') : u]);
+  const team = (ci, l, ks) => `<div class="amtm"><span class="ct">${l}</span>${ks.map(k => amSel('mv' + ci + '_' + k, md.W.m[ci].s[k], opts)).join('')}</div>`;
+  const cards = md.W.m.map((x, ci) => `<div class="amc amcedit" style="margin-bottom:12px"><span class="ct" style="color:var(--head)">Court ${x.c}</span>${pf ? team(ci, 'Pair A', [0]) + '<span class="vs">vs</span>' + team(ci, 'Pair B', [1]) : team(ci, 'Team A', [0, 1]) + '<span class="vs">vs</span>' + team(ci, 'Team B', [2, 3])}</div>`).join('');
+  return `<p class="dmeta">${esc(dateLong(se.date))}</p><h3 id="dt">Round ${se.rounds.length + 1} \u00b7 choose the players</h3><p class="hint" style="margin:0 0 10px">Start from the suggestion and change anyone: picking a player who is elsewhere swaps the two.</p>${cards}${md.W.bye.length ? `<p class="hint"><b>Resting:</b> ${esc(md.W.bye.map(b => pf ? b.replace(' / ', ' & ') : b).join(', '))}</p>` : ''}<p class="err" role="alert">${esc(md.error)}</p><div class="acts"><button class="amb pri" data-act="ammango" ${S.busy ? 'disabled' : ''}>Add round</button><button class="amb" data-act="close">Cancel</button></div>`;
+}
+function amManSet(md, ci, k, val) {
+  const W = md.W, cur = W.m[ci].s[k], same = (a, b) => normName(a) === normName(b); if (same(cur, val)) return;
+  for (let mi = 0; mi < W.m.length; mi++) { const j = W.m[mi].s.findIndex(x => same(x, val)); if (j >= 0) { W.m[mi].s[j] = cur; W.m[ci].s[k] = val; return; } }
+  const bi = W.bye.findIndex(x => same(x, val)); if (bi >= 0) { W.bye[bi] = cur; W.m[ci].s[k] = val; }
+}
+async function amManSave() {
+  const md = S.modal, se = amGet(md.series, md.sid); if (!se) return;
+  const pf = amPair(se.format), arr = k => pf ? se.pairs.find(q => q.join(' / ') === k) : k;
+  const m = md.W.m.map(x => pf ? { c: x.c, a: arr(x.s[0]), b: arr(x.s[1]) } : { c: x.c, a: [x.s[0], x.s[1]], b: [x.s[2], x.s[3]] });
+  S.busy = true; renderModal();
+  try { const i = se.rounds.length; await amWrite(se.series + '/' + se.id + '/rounds/' + i, { m, bye: md.W.bye }); S.amOpen = S.amOpen || {}; S.amOpen[se.id + ':' + i] = true; await amLoad(); S.busy = false; S.modal = null; renderModal(); render(); toast('Round ' + (i + 1) + ' added'); }
+  catch (e) { S.busy = false; md.error = 'Could not save. Check your connection.'; renderModal(); }
 }
 function mcell(x) {
   if (!x) return '<td class="m"></td>';
@@ -3871,6 +3899,8 @@ function renderModal() {
     body = amRankBody(md);
   } else if (md.type === 'amnew') {
     body = amNewBody(md);
+  } else if (md.type === 'amman') {
+    body = amManBody(md);
   } else if (md.type === 'amopts') {
     body = amOptsBody();
   } else if (md.type === 'amrepl') {
@@ -3923,7 +3953,7 @@ function renderModal() {
   $modal.innerHTML = `<div class="scrim" data-act="scrim"><div class="dlg${md.type === 'ranking' || md.type === 'amrank' ? ' rkd' : ''}${md.type === 'rules' || md.type === 'amnew' || md.type === 'setup' || md.type === 'season' ? ' wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dt"><button class="x" data-act="close" aria-label="Close">\u00d7</button><div class="dbody">${body}</div></div></div>`;
   if (md.type === 'setup') { $modal.querySelector('.dbody').scrollTop = keep; if (md.focus) { const x = $modal.querySelector(md.focus); if (x) x.focus({ preventScroll: true }); md.focus = null; } return; }
   if (md.type === 'tpick') { const fx = md.step === 0 ? $modal.querySelector('#tn') : null; if (fx) fx.focus(); return; }
-  if (md.type === 'amnew' || md.type === 'amrepl' || md.type === 'amedit' || md.type === 'pick' || md.type === 'legend' || md.type === 'season' || md.type === 'swap' || md.type === 'club') return;
+  if (md.type === 'amnew' || md.type === 'amman' || md.type === 'amrepl' || md.type === 'amedit' || md.type === 'pick' || md.type === 'legend' || md.type === 'season' || md.type === 'swap' || md.type === 'club') return;
   if (md.type === 'rules') { const d = $modal.querySelector('.dlg'); d.setAttribute('tabindex', '-1'); d.focus({ preventScroll: true }); $modal.querySelector('.dbody').scrollTop = 0; return; }
   const first = $modal.querySelector('input:not([readonly])') || $modal.querySelector('button');
   if (first) first.focus();
@@ -4367,7 +4397,8 @@ async function removeEntry(k, i) {
 }
 document.addEventListener('input', ev => {
   if (ev.target.id === 'lq' && S.modal && S.modal.type === 'legend') { S.modal.q = ev.target.value; const el = $modal.querySelector('#llist'); if (el) el.innerHTML = legendList(S.modal); }
-  if (ev.target.dataset && ev.target.dataset.amf && S.modal && (S.modal.type === 'amrepl' || S.modal.type === 'amedit' || S.modal.type === 'amnew')) { const f = ev.target.dataset.amf, md = S.modal; if (/^v\d$/.test(f)) md.v[+f[1]] = ev.target.value; else md[f] = ev.target.value; return; }
+  if (ev.target.dataset && ev.target.dataset.amf && S.modal && (S.modal.type === 'amrepl' || S.modal.type === 'amedit' || S.modal.type === 'amnew' || S.modal.type === 'amman')) { const f = ev.target.dataset.amf, md = S.modal;
+    if (md.type === 'amman') { const q = /^mv(\d+)_(\d+)$/.exec(f); if (q) { amManSet(md, +q[1], +q[2], ev.target.value); const sc = $modal.querySelector('.dlg, .dbody'), top = sc ? sc.scrollTop : 0; renderModal(); const sc2 = $modal.querySelector('.dlg, .dbody'); if (sc2) sc2.scrollTop = top; } return; } if (/^v\d$/.test(f)) md.v[+f[1]] = ev.target.value; else md[f] = ev.target.value; return; }
   if (ev.target.classList && ev.target.classList.contains('amsi')) { amScoreInput(ev.target); return; }
   if (ev.target.id === 'amdt' && S.modal && S.modal.type === 'amnew') { if (ev.target.value) { S.modal.date = ev.target.value; const l = $modal.querySelector('#amdl'); if (l) l.textContent = dateLong(S.modal.date); } return; }
   if (ev.target.id === 'amq' && S.modal && S.modal.type === 'amnew') { S.modal.q = ev.target.value; const el = $modal.querySelector('#amlist'); if (el) el.innerHTML = amSuggest(S.modal); return; }
@@ -4891,6 +4922,8 @@ document.addEventListener('click', ev => {
   else if (act === 'amcreate') amCreate();
   else if (act === 'amrepl') amReplOpen();
   else if (act === 'amdelr') amDelRoundAt(+el.dataset.i);
+  else if (act === 'amman') amManOpen();
+  else if (act === 'ammango') amManSave();
   else if (act === 'amopts') { S.modal = { type: 'amopts' }; renderModal(); }
   else if (act === 'ammode2') { closeModal(); amAct('mode'); }
   else if (act === 'amdelround2') { closeModal(); amAct('delround'); }
