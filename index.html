@@ -3261,7 +3261,7 @@ function amStandings(se) {
     const side = (arr, mine, theirs) => (amPair(se.format) ? [arr.join(' / ')] : arr).forEach(id => { const e = E[id]; if (!e) return; e.pts += mine; e.pa += theirs; e.n++; if (mine > theirs) e.w++; else if (mine < theirs) e.l++; else e.t++; });
     side(m.a, s[0], s[1]); side(m.b, s[1], s[0]);
   }));
-  return Object.values(E).sort((a, b) => b.pts - a.pts || (b.pts - b.pa) - (a.pts - a.pa) || b.w - a.w || a.name.localeCompare(b.name));
+  return Object.values(E).sort((a, b) => b.pts - a.pts || b.w - a.w || (b.pts - b.pa) - (a.pts - a.pa) || a.name.localeCompare(b.name));
 }
 function amCounts(se) {
   const partner = {}, opp = {}, bye = {}, sg = {}, inc = (o, a, b) => { o[a + '|' + b] = (o[a + '|' + b] || 0) + 1; o[b + '|' + a] = (o[b + '|' + a] || 0) + 1; };
@@ -3339,7 +3339,7 @@ function seriesBar() {
 function amRoundDone(se, ri) { return se.rounds[ri].m.every(m => amScore(se, ri, m.c)); }
 function amStandingsView(se, st, fin, pf) {
   const rows = st.map((e, i) => `<div class="rkr am ${fin && i < 3 && e.n ? 'p' + (i + 1) : ''}"><span class="n">${i + 1}</span><span class="pn">${esc(e.name)}<small>${e.n} ${e.n === 1 ? 'match' : 'matches'}${e.t ? ' · ' + e.t + ' draw' + (e.t > 1 ? 's' : '') : ''}</small></span><span class="pt">${e.pts}</span><span>${e.pts - e.pa > 0 ? '+' : ''}${e.pts - e.pa}</span><span class="wl">${e.w}–${e.l}</span></div>`).join('');
-  return `<section class="card amx">${fin ? `<div class="card-head"><h2 class="tag">Final classification</h2></div>` : ''}<div class="rk"><div class="rkr am rkh"><span></span><span class="pn">${pf ? 'Pair' : 'Player'}</span><span>Pts</span><span>+/−</span><span>W–L</span></div>${rows}</div><p class="hint">Points are the points won in every match. Ranked by points, then points difference, then wins.${se.mode === 'friendly' ? ' <b>Friendly session: it does not count for the ranking.</b>' : ''}${pf ? ' Each player of a pair gets the pair’s result.' : ''}</p></section>`;
+  return `<section class="card amx">${fin ? `<div class="card-head"><h2 class="tag">Final classification</h2></div>` : ''}<div class="rk"><div class="rkr am rkh"><span></span><span class="pn">${pf ? 'Pair' : 'Player'}</span><span>Pts</span><span>+/−</span><span>W–L</span></div>${rows}</div><p class="hint">Points are the points won in every match. Ranked by total points, then match wins, then point difference.${se.mode === 'friendly' ? ' <b>Friendly session: it does not count for the ranking.</b>' : ''}${pf ? ' Each player of a pair gets the pair’s result.' : ''}</p></section>`;
 }
 /* --- ranking --- */
 /* --- create a session --- */
@@ -3440,7 +3440,7 @@ function amView() {
   const k = S.amSeries in AM_SERIES ? S.amSeries : 'sun', list = amSessions(k);
   if (S.amSession && !list.some(x => x.id === S.amSession)) S.amSession = null;
   const se = S.amSession ? list.find(x => x.id === S.amSession) : null;
-  const top = `<div class="amtop">${se ? '<button class="amb" data-act="amback">‹ Sessions</button>' : (S.canEdit ? '<button class="amb pri" data-act="amnew">+ New Americano</button>' : '')}<button class="amb" data-act="amrank">Ranking</button></div>`;
+  const top = `<div class="amtop">${se ? '<button class="amb" data-act="amback">‹ Sessions</button>' : (S.canEdit ? '<button class="amb pri" data-act="amnew">+ New Americano</button>' : '')}<button class="amb" data-act="amrank">Ranking</button><button class="amb" data-act="amrules">Rules</button></div>`;
   return top + (se ? amSessionView(se) : amList(list));
 }
 function amRankRows(f) {
@@ -3457,7 +3457,7 @@ function amRankBody(md) {
   const fseg = `<div class="tools rk-seg"><div class="seg amseg" role="group" aria-label="Period">${[['all', 'All history'], ['season', 'Season ' + esc(se0.year)]].map(([v, t]) => `<button data-act="amrkf" data-v="${v}" aria-pressed="${f === v}">${t}</button>`).join('')}</div></div>`;
   const rows = amRankRows(f), m = p => p.w + p.l, pct = p => m(p) ? p.w / m(p) : 0;
   if (!rows.length) return head + fseg + '<p class="hint">No finished competitive sessions yet. Friendly sessions and sessions still being played do not count.</p>';
-  const by = { sess: (a, b) => b.sess - a.sess || b.pts - a.pts, pts: (a, b) => b.pts - a.pts || b.sess - a.sess, wl: (a, b) => pct(b) - pct(a) || m(b) - m(a), titles: (a, b) => b.pod[0] - a.pod[0] || b.pod[1] - a.pod[1] || b.pod[2] - a.pod[2] || b.sess - a.sess }[sk];
+  const by = { sess: (a, b) => b.sess - a.sess || b.pts - a.pts, pts: (a, b) => b.pts - a.pts || b.w - a.w || (b.pts - b.pa) - (a.pts - a.pa) || b.sess - a.sess, wl: (a, b) => pct(b) - pct(a) || m(b) - m(a), titles: (a, b) => b.pod[0] - a.pod[0] || b.pod[1] - a.pod[1] || b.pod[2] - a.pod[2] || b.sess - a.sess }[sk];
   const list = rows.sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
   const th = (key, t) => `<button class="rks" data-act="amrks" data-s="${key}" aria-pressed="${sk === key}">${t}${sk === key ? ' ▾' : ''}</button>`;
   const body = list.map((p, i) => `<div class="rkr"><span class="n">${i + 1}</span><span class="pn">${esc(p.name)}<small>Best ${ord(p.best)} · avg position ${(p.posSum / p.sess).toFixed(1)} · ${(p.pts / p.sess).toFixed(1)} pts/session</small></span><span>${p.sess}</span><span class="pt">${p.pts}</span><span class="wl">${p.w}–${p.l}</span><span class="tt">${p.pod[0] || '–'}</span></div>`).join('');
@@ -3674,6 +3674,16 @@ async function amManSave() {
   S.busy = true; renderModal();
   try { const i = se.rounds.length; await amWrite(se.series + '/' + se.id + '/rounds/' + i, { m, bye: md.W.bye }); S.amOpen = S.amOpen || {}; S.amOpen[se.id + ':' + i] = true; await amLoad(); S.busy = false; S.modal = null; renderModal(); render(); toast('Round ' + (i + 1) + ' added'); }
   catch (e) { S.busy = false; md.error = 'Could not save. Check your connection.'; renderModal(); }
+}
+function amRulesHtml() {
+  return `<p class="dmeta">Weekly mixed doubles</p><h3 id="dt">Americano rules</h3><div class="rules">
+  <h4>The session</h4><ul><li>2 hours of tennis, 3 courts, 12 players (11 players + coach Ferran).</li><li><b>6 rounds</b>, with extra rounds if there is time.</li></ul>
+  <h4>Partners and courts</h4><ul><li>Every round you play with a <b>different partner</b> against <b>different opponents</b>.</li><li>It is an <b>Americano</b>: partners and matches are <b>random</b> and change every round.</li><li>It is <b>mixed doubles</b> in the social sense: you can play with any player, so a pair can be two men, two women or a man and a woman.</li><li>You may stay on your court or move to another one: check the round on the website.</li></ul>
+  <h4>How a match works</h4><ul><li>Every match is played to <b>24 points in total</b>. Points are counted 1, 2, 3 \u2026 24, not 15-30-40: no deuce, no advantage, no golden point.</li><li>The serve changes team <b>every 3 points</b> and rotates between the teammates, so each player serves 3 points in a row.</li><li>With 24 points, every player serves <b>6 times</b> (two turns of 3).</li><li><b>No change of sides</b> during the match: teams stay on their side of the court.</li><li>If it ends <b>12\u201312, it is a draw</b>.</li></ul>
+  <div class="ex"><b>Example:</b> a 15\u20139 win gives both winners 15 points and both opponents 9 points.</div>
+  <h4>Points and ranking</h4><ul><li>Each player records <b>his or her own points</b>: the points scored by their team in every match.</li><li>The classification is the <b>total of your points</b> after all rounds.</li><li>If two players have the same total, the tie-break is <b>1)</b> total match wins, then <b>2)</b> point difference (points won minus points lost).</li><li>Only competitive sessions count for the Americano ranking. Friendly sessions do not.</li></ul>
+  <h4>Entering scores</h4><ul><li>When your match is over, any of the four players can enter one team\u2019s score on the website: the other team\u2019s score fills in automatically (24 minus the first).</li></ul></div>
+  <div class="acts"><button class="amb pri" data-act="close">Got it</button></div>`;
 }
 function mcell(x) {
   if (!x) return '<td class="m"></td>';
@@ -3897,6 +3907,8 @@ function renderModal() {
     body = rankingBody(md);
   } else if (md.type === 'amrank') {
     body = amRankBody(md);
+  } else if (md.type === 'amrules') {
+    body = amRulesHtml();
   } else if (md.type === 'amnew') {
     body = amNewBody(md);
   } else if (md.type === 'amman') {
@@ -3950,11 +3962,11 @@ function renderModal() {
     body = shareBody();
   }
   const keep = md.type === 'setup' && $modal.querySelector('.dbody') ? $modal.querySelector('.dbody').scrollTop : 0;
-  $modal.innerHTML = `<div class="scrim" data-act="scrim"><div class="dlg${md.type === 'ranking' || md.type === 'amrank' ? ' rkd' : ''}${md.type === 'rules' || md.type === 'amnew' || md.type === 'setup' || md.type === 'season' ? ' wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dt"><button class="x" data-act="close" aria-label="Close">\u00d7</button><div class="dbody">${body}</div></div></div>`;
+  $modal.innerHTML = `<div class="scrim" data-act="scrim"><div class="dlg${md.type === 'ranking' || md.type === 'amrank' ? ' rkd' : ''}${md.type === 'rules' || md.type === 'amrules' || md.type === 'amnew' || md.type === 'setup' || md.type === 'season' ? ' wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dt"><button class="x" data-act="close" aria-label="Close">\u00d7</button><div class="dbody">${body}</div></div></div>`;
   if (md.type === 'setup') { $modal.querySelector('.dbody').scrollTop = keep; if (md.focus) { const x = $modal.querySelector(md.focus); if (x) x.focus({ preventScroll: true }); md.focus = null; } return; }
   if (md.type === 'tpick') { const fx = md.step === 0 ? $modal.querySelector('#tn') : null; if (fx) fx.focus(); return; }
   if (md.type === 'amnew' || md.type === 'amman' || md.type === 'amrepl' || md.type === 'amedit' || md.type === 'pick' || md.type === 'legend' || md.type === 'season' || md.type === 'swap' || md.type === 'club') return;
-  if (md.type === 'rules') { const d = $modal.querySelector('.dlg'); d.setAttribute('tabindex', '-1'); d.focus({ preventScroll: true }); $modal.querySelector('.dbody').scrollTop = 0; return; }
+  if (md.type === 'rules' || md.type === 'amrules') { const d = $modal.querySelector('.dlg'); d.setAttribute('tabindex', '-1'); d.focus({ preventScroll: true }); $modal.querySelector('.dbody').scrollTop = 0; return; }
   const first = $modal.querySelector('input:not([readonly])') || $modal.querySelector('button');
   if (first) first.focus();
 }
@@ -4890,6 +4902,7 @@ document.addEventListener('click', ev => {
   else if (act === 'ammode') amAct('mode');
   else if (act === 'amdelround') amAct('delround');
   else if (act === 'amdelete') amAct('delete');
+  else if (act === 'amrules') { S.modal = { type: 'amrules' }; renderModal(); }
   else if (act === 'amrank') { S.modal = { type: 'amrank', f: 'all', s: 'pts' }; renderModal(); }
   else if (act === 'ammenu') { S.tab = 'men'; S.amSession = null; render(); window.scrollTo(0, 0); }
   else if (act === 'amnp') { S.modal.np = !S.modal.np; S.modal.error = ''; renderModal(); }
